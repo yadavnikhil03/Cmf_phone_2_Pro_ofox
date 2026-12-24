@@ -89,7 +89,7 @@ if [ "$(echo "$1" | tr '[:upper:]' '[:lower:]')" = "$FDEVICE" -o "$FOX_BUILD_DEV
 
     # Version / maintainer
     export FOX_MAINTAINER_PATCH_VERSION="1"
-    export OF_MAINTAINER="AshBorn"
+    export OF_MAINTAINER="yadavnikhil03"
 
     # Virtual A/B (dynamic partitions + vendor_boot recovery)
     export FOX_TARGET_DEVICES="galaga,Galaga,A001"
