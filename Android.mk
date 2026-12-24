@@ -1,5 +1,4 @@
-
 LOCAL_PATH := $(call my-dir)
-ifeq ($(TARGET_DEVICE),Galaga)
+ifeq ($(TARGET_DEVICE),galaga)
 include $(call all-subdir-makefiles,$(LOCAL_PATH))
 endif
