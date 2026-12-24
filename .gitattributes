@@ -1,0 +1,9 @@
+# Scripts, rc files and patches run on Linux/Android, where CRLF breaks them.
+# Force LF on every checkout, including Windows with core.autocrlf=true.
+* text=auto eol=lf
+
+# Stock firmware blobs must stay byte-identical.
+prebuilt/** -text
+recovery/root/vendor/app/** -text
+recovery/root/vendor/bin/** -text
+recovery/root/vendor/lib64/** -text
