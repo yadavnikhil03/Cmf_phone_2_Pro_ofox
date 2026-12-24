@@ -1,15 +1,27 @@
 ## OrangeFox fox_14.1 Build 1 (galaga)
 
-Initial unofficial OrangeFox 14.1 recovery release for the Nothing CMF Phone 2 Pro (`galaga`, `A001`, MediaTek MT6878).
+Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`galaga`, `A001`, MediaTek MT6878).
+
+Based on the device tree by [AshBorn](https://github.com/RipperHybrid/android_recovery_galaga).
+
+### Changes
+
+- Fixed cleanup of the preloader mapping when creating the second one fails.
+- Removed init scripts that were never loaded.
+- Every image is now checked against the stock ramdisk before release, and SHA-256 checksums are published.
+- Added the fastboot-ready `vendor_boot` image as a separate download.
+- The build now stops if the OrangeFox source sync is incomplete.
 
 ### What Works
 
 - UI and touch, decryption, backup and restore, ADB, MTP, sideload, microSD, USB OTG, and flashlight.
 - Packs recovery into `vendor_boot` while preserving the stock platform ramdisk fragment.
 - Includes KernelSU and KernelSU Next support.
-- Only safe slot images are exposed (firmware and identity partitions remain hidden).
+- Only boot-related slot images can be flashed. Identity partitions (`nvram`, `nvdata`, `persist`, ...) are listed for backup only.
 
 ### Tested
+
+Tested with the upstream build. This build passed the automated image checks but has not been tested on a device yet.
 
 - Base built from and tested on November stock firmware (`Android 16, NothingOS 4.1, B4.1-261028-1604`).
 - Tested flashing recent ROMs:
@@ -21,8 +33,9 @@ Initial unofficial OrangeFox 14.1 recovery release for the Nothing CMF Phone 2 P
 
 ### Notes
 
+- `userdebug`/`eng` custom ROMs run with SELinux permissive while this recovery is installed. Stock firmware is not affected.
 - Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
 - Never format `persist`, as it holds device security keys.
 - If a ROM flash fails, flash the matching `super_empty.img` from fastboot when provided and retry.
 - Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package handy for recovery.
-- If you hit an issue, follow the [Logs](https://github.com/RipperHybrid/android_recovery_galaga/blob/fox_14.1/README.md#logs) guide to pull logs and report what happened.
+- If you hit an issue, follow the [Logs](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/blob/fox_14.1/README.md#logs) guide to pull logs and report what happened.

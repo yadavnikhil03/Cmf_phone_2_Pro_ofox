@@ -18,7 +18,9 @@ Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, mo
 
 ## 📌 Status
 
-Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG). Use with caution.
+Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG). Use with caution. Tested on NothingOS 4.1 (`B4.1-261028-1604`) with the upstream build.
+
+`fox_14.1` is the maintained branch. `fox_16.0` needs more testing.
 
 ## ⚡ Flash
 
@@ -28,12 +30,12 @@ Use this when recovery is already installed and booted.
 
 ```bash
 adb reboot recovery
-adb sideload OrangeFox-R12.1-Unofficial-Galaga-fox_14.1.zip
+adb sideload OrangeFox-*-Unofficial-galaga-fox_14.1-*.zip
 ```
 
 ### Fastboot (img)
 
-Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Unpack the OrangeFox zip and flash the `recovery.img` from inside.
+Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Check your download against the `.sha256` file from the release first. Then flash the `-vendor_boot.img` file from the release, or the identical `recovery.img` from inside the zip.
 
 ```bash
 adb reboot bootloader
@@ -43,7 +45,9 @@ fastboot reboot recovery
 
 ## 📝 Notes
 
-- Only safe slot images are exposed. Firmware and identity partitions are intentionally not listed.
+- Only the boot, vbmeta, dtbo and similar slot images can be flashed from the UI. Bootloader and modem firmware partitions are not listed.
+- `persist`, `nvram`, `nvdata`, `nvcfg` and `protect1/2` are listed for backup. They hold the IMEI, calibration and security keys of **your** device. Back them up once, keep the copy safe, and never restore a backup from another phone.
+- `vendor_boot` is shared with Android, and this image adds `androidboot.selinux=permissive` to its command line, as in the original build. Stock (`user`) builds ignore the flag, but `userdebug`/`eng` custom ROMs will run with SELinux permissive while this recovery is installed.
 - Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
 - Never format `/persist`. It holds the device security keys.
 
@@ -72,13 +76,15 @@ A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for
 A: Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
 
 **Q: Where do I report bugs/issues?**  
-A: Share the issue with [logs](#logs) and details to [AshBorn](https://t.me/Ripper_Hybrid).
+A: Contact [yadavnikhil03](https://github.com/yadavnikhil03) with [logs](#logs) and details.
 
 ## Credits
 
-- OrangeFox Recovery Project and TeamWin
+- [AshBorn](https://github.com/RipperHybrid/android_recovery_galaga) for the original device tree
+- [OrangeFox Recovery Project](https://gitlab.com/OrangeFox) and [TeamWin](https://twrp.me)
+- [Nothing Archive](https://github.com/spike0en/nothing_archive) for the stock firmware images used to verify the prebuilts
 - Nothing for the kernel source and firmware
 
-## 👤 Author
+## 👤 Maintainer
 
-- [**AshBorn**](https://t.me/Ripper_Hybrid)
+- [**yadavnikhil03**](https://github.com/yadavnikhil03)
