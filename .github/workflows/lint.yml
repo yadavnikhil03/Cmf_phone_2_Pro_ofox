@@ -1,0 +1,55 @@
+name: Lint
+
+on:
+  push:
+    branches: ["fox_*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Shell scripts
+        run: |
+          shellcheck -S warning -s bash .github/script/*.sh
+          shellcheck -S warning -s sh recovery/root/system/bin/*.sh
+          shellcheck -S error -s bash vendorsetup.sh
+
+      - name: Workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.9
+
+      - name: Python, JSON and XML
+        run: |
+          python3 -m py_compile .github/script/*.py
+          git ls-files -z '*.json' | xargs -0 -n1 python3 -m json.tool >/dev/null
+          git ls-files -z '*.xml' | xargs -0 -n1 python3 -c \
+            'import sys, xml.dom.minidom as m; m.parse(sys.argv[1])'
+
+      - name: No CRLF in text files
+        run: |
+          if git ls-files --eol | grep -E '^i/(crlf|mixed)' | grep -v 'attr/-text'; then
+            echo "::error::Files above contain CRLF line endings"
+            exit 1
+          fi
+
+  patches:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Recovery patches apply to current OrangeFox sources
+        run: |
+          set -eo pipefail
+          git clone -q --depth=1 -b fox_14.1 https://gitlab.com/OrangeFox/bootable/Recovery.git "$RUNNER_TEMP/recovery"
+          for patch in "$PWD"/recovery/patches/*.patch; do
+            basename "$patch"
+            git -C "$RUNNER_TEMP/recovery" apply "$patch"
+          done
