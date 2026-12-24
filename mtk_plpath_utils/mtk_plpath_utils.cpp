@@ -126,10 +126,13 @@ int create_pl_path(void)
     close(fd);
     return 1;
   }
-  if (sz != sizeof(header_desc))
-    ALOGE("%s size is not header_desc\n", __func__);
-
   close(fd);
+
+  if (sz != sizeof(header_desc))
+  {
+    ALOGE("%s short header read (%zd)\n", __func__, sz);
+    return 1;
+  }
 
   header_desc[sizeof(header_desc) - 1] = 0;
   if (!strncmp(header_desc, EMMCHEAD, strlen(EMMCHEAD)))
@@ -155,7 +158,7 @@ int create_pl_path(void)
   }
   if (create_dm(UFS_PL_B, NAME_PL_B, &path_b, start_blk, blk_cnt) != 0)
   {
-    if (dm.DeleteDevice(UFS_PL_A))
+    if (!dm.DeleteDevice(NAME_PL_A))
       ALOGE("Cannot delete device %s (%s)", NAME_PL_A, strerror(errno));
     return 1;
   }
