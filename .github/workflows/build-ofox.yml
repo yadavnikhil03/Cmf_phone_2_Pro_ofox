@@ -1,6 +1,11 @@
 name: Build OrangeFox
 
+# Manual runs build a test artifact or a release.
+# Pushing a tag named fox_<branch>-<FOX_MAINTAINER_PATCH_VERSION> builds a release.
 on:
+  push:
+    tags:
+      - "fox_14.1-*"
   workflow_dispatch:
     inputs:
       fox_branch:
@@ -25,8 +30,7 @@ on:
           - "release"
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
   group: ofox-galaga-${{ github.ref }}
@@ -36,9 +40,18 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: write # prune old ccache entries
+    outputs:
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      release_title: ${{ steps.meta.outputs.release_title }}
+      build_start_ts: ${{ steps.meta.outputs.build_start_ts }}
+      artifact_name: ${{ steps.collect.outputs.artifact_name }}
     env:
-      FOX_BRANCH: ${{ github.event.inputs.fox_branch || '14.1' }}
-      BUILD_MODE: ${{ github.event.inputs.build_mode || 'artifact' }}
+      FOX_BRANCH: ${{ inputs.fox_branch || '14.1' }}
+      BUILD_MODE: ${{ github.event_name == 'push' && 'release' || inputs.build_mode }}
+      USE_CACHE: ${{ github.event_name == 'push' || inputs.use_cache }}
       DEVICE: galaga
       LUNCH: fox_galaga-ap2a-eng
       USE_CCACHE: "1"
@@ -48,8 +61,49 @@ jobs:
       CCACHE_COMPRESS: "1"
 
     steps:
-      - name: Record start time
-        run: echo "BUILD_START_TS=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Checkout device tree
+        uses: actions/checkout@v5
+
+      # Fail here, not after an hour of building.
+      - name: Resolve version and check the release
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          version=$(sed -nE 's/^[[:space:]]*export[[:space:]]+FOX_MAINTAINER_PATCH_VERSION="?([0-9]+)"?.*/\1/p' vendorsetup.sh | head -n 1)
+          if [ -z "$version" ]; then
+            echo "::error::Could not read FOX_MAINTAINER_PATCH_VERSION from vendorsetup.sh"
+            exit 1
+          fi
+          tag="fox_${FOX_BRANCH}-${version}"
+
+          if [ "$BUILD_MODE" = "release" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match vendorsetup.sh ($tag)"
+              exit 1
+            fi
+            # gh would silently attach the release to an existing tag on another commit.
+            tagged=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha 2>/dev/null || true)
+            if [[ "$tagged" =~ ^[0-9a-f]{40}$ ]] && [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $tag already points to $tagged; bump FOX_MAINTAINER_PATCH_VERSION"
+              exit 1
+            fi
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::error::Release $tag already exists; bump FOX_MAINTAINER_PATCH_VERSION"
+              exit 1
+            fi
+            if ! head -n 1 CHANGELOG.md | grep -qF "fox_${FOX_BRANCH} Build ${version} "; then
+              echo "::error::The CHANGELOG.md heading does not describe fox_${FOX_BRANCH} Build ${version}"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "release_tag=$tag"
+            echo "release_title=OrangeFox fox_${FOX_BRANCH} Build ${version} (${DEVICE})"
+            echo "build_start_ts=$(date +%s)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@5560c2d964bc240edfc5a0855b4b2c8261a29f29
@@ -68,36 +122,21 @@ jobs:
             xsltproc unzip fontconfig python3 python-is-python3 rsync ccache lz4 cpio \
             jq bc libssl-dev openjdk-17-jdk device-tree-compiler gh
 
-      - name: Checkout device tree
-        uses: actions/checkout@v5
-
       - name: Restore ccache
-        if: inputs.use_cache
+        if: env.USE_CACHE == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
+          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
 
       - name: Configure ccache
-        env:
-          USE_CACHE: ${{ inputs.use_cache }}
         run: |
-          if [ "$USE_CACHE" != "true" ]; then
-            rm -rf "$CCACHE_DIR"
-          fi
           mkdir -p "$CCACHE_DIR"
           ccache --max-size="${CCACHE_MAXSIZE}"
           ccache --set-config=compression=true
           ccache --version
-
-      - name: Set executable modes
-        run: |
-          chmod 755 .github/script/repack-stock-vendor-boot.sh
-          chmod 755 recovery/root/system/bin/galaga_tee_prep.sh
-          chmod 755 recovery/root/vendor/bin/mcDriverDaemon
-          find recovery/root/vendor/bin/hw -type f -exec chmod 755 {} +
 
       - name: Install repo tool
         run: |
@@ -140,7 +179,13 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git ofox-sync
           cd ofox-sync
-          bash ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path "$GITHUB_WORKSPACE/ofox"
+          bash ./orangefox_sync.sh --branch "${FOX_BRANCH}" --path "$GITHUB_WORKSPACE/ofox" 2>&1 | tee "$RUNNER_TEMP/sync.log"
+          # The sync script only prints these errors and still exits 0.
+          # It handles a failed .repo/manifests patch itself, so ignore that one.
+          if grep -E '^-- Error' "$RUNNER_TEMP/sync.log" | grep -vF '.repo/manifests'; then
+            echo "::error::OrangeFox source sync was incomplete"
+            exit 1
+          fi
           df -h / "$GITHUB_WORKSPACE"
 
       - name: Place device tree
@@ -173,156 +218,137 @@ jobs:
           git -C ofox/bootable/recovery diff --stat
 
       - name: Build OrangeFox
+        id: build
         working-directory: ofox
         run: |
           source build/envsetup.sh
           set -eo pipefail
           lunch "${LUNCH}"
           mka adbd vendorbootimage -j4 2>&1 | tee build.log
-          bash device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh 2>&1 | tee -a build.log
+          bash "device/nothing/${DEVICE}/.github/script/repack-stock-vendor-boot.sh" 2>&1 | tee -a build.log
 
       - name: Disk space after build
         if: always()
         run: df -h / "$GITHUB_WORKSPACE"
 
-      - name: Collect outputs
+      - name: Verify and collect outputs
+        id: collect
         run: |
           set -eo pipefail
-          mkdir -p artifacts release
-          OUT="ofox/out/target/product/${DEVICE}"
-          IMG="$OUT/vendor_boot-ofox-galaga.img"
-          if [ ! -f "$IMG" ]; then
-            echo "Missing $IMG"
+          out="ofox/out/target/product/${DEVICE}"
+          img="$out/vendor_boot-ofox-galaga.img"
+          python3 .github/script/verify-vendor-boot.py "$img"
+
+          zip=$(find "$out" -maxdepth 1 -name 'OrangeFox*.zip' -print -quit)
+          if [ -z "$zip" ]; then
+            echo "::error::No OrangeFox zip found in $out"
             exit 1
           fi
+          unzip -tq "$zip"
+          # The zip must carry the repacked image, not the one from the plain build.
+          unzip -p "$zip" recovery.img | cmp - "$img"
 
-          PATCH_VERSION=$(grep -E '^[[:space:]]*export[[:space:]]+FOX_MAINTAINER_PATCH_VERSION=' vendorsetup.sh \
-            | head -n 1 \
-            | cut -d'=' -f2- \
-            | tr -d '[:space:]"'"'"'' || true)
-          if [ -z "$PATCH_VERSION" ]; then
-            echo "Could not read FOX_MAINTAINER_PATCH_VERSION from vendorsetup.sh" >&2
-            if [ "$BUILD_MODE" = "release" ]; then
-              exit 1
-            fi
-            PATCH_VERSION="0"
-          fi
+          name="$(basename "$zip" .zip)-fox_${FOX_BRANCH}-${GITHUB_SHA::7}"
+          mkdir -p artifacts
+          cp "$zip" "artifacts/$name.zip"
+          cp "$img" "artifacts/$name-vendor_boot.img"
+          (cd artifacts && sha256sum ./* | sed 's# \./# #' > "$name.sha256" && cat "$name.sha256")
+          echo "artifact_name=$name" >> "$GITHUB_OUTPUT"
 
-          SHORT_SHA="${GITHUB_SHA::7}"
-          ZIP=$(ls -1t "$OUT"/OrangeFox*.zip 2>/dev/null | head -n 1 || true)
-          if [ -n "$ZIP" ]; then
-            ZIP_BASE="$(basename "$ZIP")"
-            ARTIFACT_NAME="${ZIP_BASE%.zip}-fox_${FOX_BRANCH}-${SHORT_SHA}"
-          else
-            echo "No OrangeFox zip found in $OUT"
-            if [ "$BUILD_MODE" = "release" ]; then
-              echo "ERROR: release mode requires an OrangeFox zip" >&2
-              exit 1
-            fi
-            ARTIFACT_NAME="$(basename "${IMG%.img}")-fox_${FOX_BRANCH}-${SHORT_SHA}"
-          fi
-
-          RELEASE_TAG="fox_${FOX_BRANCH}-${PATCH_VERSION}"
-          RELEASE_TITLE="OrangeFox fox_${FOX_BRANCH} Build ${PATCH_VERSION} (${DEVICE})"
-
-          if [ "$BUILD_MODE" = "release" ]; then
-            RELEASE_ZIP="release/${ARTIFACT_NAME}.zip"
-            TMP_IMG="release/recovery-verify.img"
-            cp -f "$ZIP" "$RELEASE_ZIP"
-            if ! unzip -l "$ZIP" recovery.img >/dev/null 2>&1; then
-              echo "ERROR: recovery.img not found in $ZIP" >&2
-              exit 1
-            fi
-            unzip -p "$ZIP" recovery.img > "$TMP_IMG"
-            if [ ! -s "$TMP_IMG" ]; then
-              echo "ERROR: extracted recovery.img is empty" >&2
-              exit 1
-            fi
-            if ! cmp -s "$IMG" "$TMP_IMG"; then
-              echo "ERROR: extracted recovery.img does not match $IMG" >&2
-              exit 1
-            fi
-            rm -f "$TMP_IMG"
-            echo "RELEASE_ZIP=$RELEASE_ZIP" >> "$GITHUB_ENV"
-            echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
-            echo "RELEASE_TITLE=$RELEASE_TITLE" >> "$GITHUB_ENV"
-            echo "PATCH_VERSION=$PATCH_VERSION" >> "$GITHUB_ENV"
-            ls -lh release
-          else
-            ARTIFACT_DIR="artifacts/$ARTIFACT_NAME"
-            mkdir -p "$ARTIFACT_DIR"
-            if [ -n "$ZIP" ]; then
-              unzip -q "$ZIP" -d "$ARTIFACT_DIR"
-            else
-              cp -v "$IMG" "$ARTIFACT_DIR/${ARTIFACT_NAME}.img"
-            fi
-            echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
-            echo "ARTIFACT_DIR=$ARTIFACT_DIR" >> "$GITHUB_ENV"
-            ls -la "$ARTIFACT_DIR"
-          fi
+          {
+            echo "### $name"
+            echo "- Recovery: $(git -C ofox/bootable/recovery rev-parse HEAD)"
+            echo "- Vendor: $(git -C ofox/vendor/recovery rev-parse HEAD)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifact
-        if: env.BUILD_MODE == 'artifact'
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_DIR }}
+          name: ${{ steps.collect.outputs.artifact_name }}
+          path: artifacts/
           if-no-files-found: error
+          compression-level: 0
+
+      # Save under a new key first and prune afterwards, so a failed save
+      # never leaves the repository without a cache.
+      - name: Save ccache
+        id: save-ccache
+        if: ${{ !cancelled() && env.USE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Prune old ccache entries
+        if: ${{ !cancelled() && steps.save-ccache.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFIX: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
+          CURRENT: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -eo pipefail
+          caches=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
+            -f key="$PREFIX" -f ref="$GITHUB_REF" -F per_page=100)
+          if ! jq -e --arg key "$CURRENT" 'any(.actions_caches[]; .key == $key)' <<<"$caches" >/dev/null; then
+            echo "New cache is not listed; keeping the old ones"
+            exit 0
+          fi
+          jq -r --arg key "$CURRENT" '.actions_caches[] | select(.key != $key) | .id' <<<"$caches" \
+            | while read -r id; do
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}"
+              done
+
+  release:
+    needs: build
+    if: github.event_name == 'push' || inputs.build_mode == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+      RELEASE_TITLE: ${{ needs.build.outputs.release_title }}
+      RELEASE_ZIP: release/${{ needs.build.outputs.artifact_name }}.zip
+    steps:
+      - name: Checkout device tree
+        uses: actions/checkout@v5
+
+      - name: Download build
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: release
+
+      - name: Verify checksums
+        working-directory: release
+        run: sha256sum -c ./*.sha256
 
       - name: Publish GitHub Release
-        if: env.BUILD_MODE == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -eo pipefail
-          if [ ! -s CHANGELOG.md ]; then
-            echo "ERROR: CHANGELOG.md is missing or empty" >&2
-            exit 1
-          fi
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Updating existing release $RELEASE_TAG"
-            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" --clobber
-            gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file CHANGELOG.md
-          else
-            echo "Creating release $RELEASE_TAG"
-            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" \
-              --target "$GITHUB_SHA" \
-              --title "$RELEASE_TITLE" \
-              --notes-file CHANGELOG.md
-          fi
+          gh release create "$RELEASE_TAG" release/* \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_TITLE" \
+            --notes-file CHANGELOG.md
 
       - name: Send to Telegram
-        if: env.BUILD_MODE == 'release'
         continue-on-error: true
         env:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHAT_ID: ${{ secrets.MAIN_BUILDS }}
+          BUILD_START_TS: ${{ needs.build.outputs.build_start_ts }}
           REPO_SLUG: ${{ github.repository }}
           SERVER_URL: ${{ github.server_url }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          python3 -m pip install --quiet telethon cryptg || python3 -m pip install --quiet telethon
-          python3 .github/script/notify-telegram.py
-
-      - name: Drop existing cache entry
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cache_key="ccache-${RUNNER_OS}-ofox-${FOX_BRANCH}"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=${cache_key}&per_page=100" \
-            | jq -r --arg key "${cache_key}" '.actions_caches[] | select(.key == $key) | .id' \
-            | while read -r id; do
-                [ -n "$id" ] || continue
-                echo "Deleting cache id $id"
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" || true
-              done
-
-      - name: Save ccache
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-ofox-${{ env.FOX_BRANCH }}
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "Telegram secrets are not set; skipping"
+            exit 0
+          fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet telethon==1.46.0 cryptg==0.6.1
+          "$RUNNER_TEMP/venv/bin/python" .github/script/notify-telegram.py
