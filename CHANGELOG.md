@@ -21,7 +21,9 @@ Based on the device tree by [AshBorn](https://github.com/RipperHybrid/android_re
 
 ### Tested
 
-Tested with the upstream build. This build passed the automated image checks but has not been tested on a device yet.
+Tested on a device by the maintainer: normal Android boot, touch, decryption, ADB, MTP, sideload, backup, microSD/OTG and flashlight. Restore was not part of this test.
+
+Tested by AshBorn with the upstream build:
 
 - Base built from and tested on November stock firmware (`Android 16, NothingOS 4.1, B4.1-261028-1604`).
 - Tested flashing recent ROMs:
