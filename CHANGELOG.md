@@ -2,7 +2,7 @@
 
 Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`galaga`, `A001`, MediaTek MT6878).
 
-Based on the device tree by [AshBorn](https://github.com/RipperHybrid/android_recovery_galaga).
+Created by [AshBorn](https://github.com/RipperHybrid/android_recovery_galaga), author of the device tree.
 
 ### Changes
 
@@ -21,9 +21,9 @@ Based on the device tree by [AshBorn](https://github.com/RipperHybrid/android_re
 
 ### Tested
 
-Tested on a device by the maintainer: normal Android boot, touch, decryption, ADB, MTP, sideload, backup, microSD/OTG and flashlight. Restore was not part of this test.
+Tested on a device with this build: normal Android boot, touch, decryption, ADB, MTP, sideload, backup, microSD/OTG and flashlight. Restore was not part of this test.
 
-Tested by AshBorn with the upstream build:
+Tested by AshBorn with the original build:
 
 - Base built from and tested on November stock firmware (`Android 16, NothingOS 4.1, B4.1-261028-1604`).
 - Tested flashing recent ROMs:

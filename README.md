@@ -16,6 +16,8 @@
 
 OrangeFox for the Nothing CMF Phone 2 Pro (`galaga`). This phone has no recovery partition, so recovery lives inside `vendor_boot`, next to the stock files Android needs to boot. Those stock files are kept as they are, and every build is checked against them.
 
+Created by **[AshBorn](https://github.com/RipperHybrid)**, who built the device tree and did the bring-up work that makes this recovery possible. The original project is [android_recovery_galaga](https://github.com/RipperHybrid/android_recovery_galaga).
+
 ## What works
 
 | Feature | Status | |
@@ -129,7 +131,7 @@ adb pull /data/recovery/log.gz        # saved copy
 adb pull /data/recovery/last_log.gz   # previous session
 ```
 
-Send them to [yadavnikhil03](https://github.com/yadavnikhil03) with your ROM or firmware version and the steps that caused it.
+When you report the problem, include the logs, your ROM or firmware version and the steps that caused it.
 
 <details>
 <summary><b>Device specifications</b></summary>
@@ -150,9 +152,9 @@ Send them to [yadavnikhil03](https://github.com/yadavnikhil03) with your ROM or 
 
 ## Credits
 
-- [AshBorn](https://github.com/RipperHybrid/android_recovery_galaga) for the original device tree
+- **[AshBorn](https://github.com/RipperHybrid/android_recovery_galaga)**, author of this device tree
 - [OrangeFox Recovery Project](https://gitlab.com/OrangeFox) and [TeamWin](https://twrp.me)
 - [Nothing Archive](https://github.com/spike0en/nothing_archive) for the stock firmware images
 - Nothing for the kernel source and firmware
 
-Maintained by [yadavnikhil03](https://github.com/yadavnikhil03).
+Original author: [AshBorn](https://github.com/RipperHybrid).
