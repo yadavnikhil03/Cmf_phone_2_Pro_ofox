@@ -1,90 +1,158 @@
-# OrangeFox Recovery for Nothing CMF Phone 2 Pro (Galaga)
+<div align="center">
 
-Unofficial OrangeFox 14.1 recovery for the Nothing CMF Phone 2 Pro (`Galaga`, model `A001`, MediaTek MT6878). The device has no recovery partition, so recovery is packed into `vendor_boot` while the stock platform fragment is kept for normal boot.
+<img src="assets/banner.svg" alt="OrangeFox Recovery for the CMF Phone 2 Pro" width="100%">
 
-## Device specifications
+[![Release](https://img.shields.io/github/v/release/yadavnikhil03/Cmf_phone_2_Pro_ofox?style=for-the-badge&label=release&color=ff6a1a)](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases)
+[![Downloads](https://img.shields.io/github/downloads/yadavnikhil03/Cmf_phone_2_Pro_ofox/total?style=for-the-badge&color=ff6a1a)](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases)
+[![Lint](https://img.shields.io/github/actions/workflow/status/yadavnikhil03/Cmf_phone_2_Pro_ofox/lint.yml?branch=fox_14.1&style=for-the-badge&label=lint)](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/actions/workflows/lint.yml)
 
-| | |
-|---|---|
-| SoC | MediaTek Dimensity 7300 Pro (MT6878) |
-| CPU | 4 x 2.5 GHz Cortex-A78 + 4 x 2.0 GHz Cortex-A55 |
-| GPU | Mali-G615 MC2 |
-| RAM / storage | 8 GB / 128-256 GB, microSD (hybrid SIM slot) |
-| Display | 1080 x 2392, 6.77 in, 60/120 Hz |
-| Battery | 5000 mAh |
-| Shipped | Android 15, NothingOS 3.2 |
-| Current | Android 16, NothingOS 4.1, `B4.1-261028-1604` |
-| Vendor | Android 14, SDK 34 |
+**[Download](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases)** ·
+**[Install](#install)** ·
+**[What works](#what-works)** ·
+**[FAQ](#faq)** ·
+**[Report a bug](#logs)**
 
-## 📌 Status
+</div>
 
-Almost everything works (UI/touch, decrypt, backup/restore, ADB/MTP/sideload, microSD/USB OTG). Use with caution. Tested on NothingOS 4.1 (`B4.1-261028-1604`) with the upstream build.
+OrangeFox for the Nothing CMF Phone 2 Pro (`galaga`). This phone has no recovery partition, so recovery lives inside `vendor_boot`, next to the stock files Android needs to boot. Those stock files are kept as they are, and every build is checked against them.
 
-`fox_14.1` is the maintained branch. `fox_16.0` needs more testing.
+## What works
 
-## ⚡ Flash
+| Feature | Status | |
+|:--|:-:|:--|
+| Touch and UI | ✅ | |
+| Data decryption | ✅ | |
+| ADB, MTP and sideload | ✅ | |
+| Backup | ✅ | |
+| Restore | ☑️ | Reported working in the original build, not retested here |
+| microSD and USB OTG | ✅ | |
+| Flashlight | ✅ | |
+| KernelSU and KernelSU Next | ☑️ | Support is included, not retested here |
 
-### ADB sideload (zip)
+Based on stock firmware `B4.1-261028-1604` (Nothing OS 4.1, Android 16). ROMs tried with the original build are listed in the [changelog](CHANGELOG.md#tested).
 
-Use this when recovery is already installed and booted.
+## Install
 
-```bash
-adb reboot recovery
-adb sideload OrangeFox-*-Unofficial-galaga-fox_14.1-*.zip
-```
+> [!WARNING]
+> You need an unlocked bootloader. A bad `vendor_boot` stops Android from booting too, so back up your data and keep the stock `vendor_boot.img` for your firmware version ready.
 
-### Fastboot (img)
+### First install, from fastboot
 
-Use this to install or replace recovery from the bootloader. The bootloader must be unlocked. Check your download against the `.sha256` file from the release first. Then flash the `-vendor_boot.img` file from the release, or the identical `recovery.img` from inside the zip.
+1. Download the `-vendor_boot.img` and `.sha256` files from [Releases](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases), and compare the checksum.
+2. Flash it and boot into recovery:
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot recovery.img
+fastboot flash vendor_boot OrangeFox-*-vendor_boot.img
 fastboot reboot recovery
 ```
 
-## 📝 Notes
+On Windows, type the full file name instead of `*`.
 
-- Only the boot, vbmeta, dtbo and similar slot images can be flashed from the UI. Bootloader and modem firmware partitions are not listed.
-- `persist`, `nvram`, `nvdata`, `nvcfg` and `protect1/2` are listed for backup. They hold the IMEI, calibration and security keys of **your** device. Back them up once, keep the copy safe, and never restore a backup from another phone.
-- `vendor_boot` is shared with Android, and this image adds `androidboot.selinux=permissive` to its command line, as in the original build. Stock (`user`) builds ignore the flag, but `userdebug`/`eng` custom ROMs will run with SELinux permissive while this recovery is installed.
-- Keep `/metadata` on f2fs. Formatting it resets encryption keys, so only do it when wiping `/data`.
-- Never format `/persist`. It holds the device security keys.
+### Update, from recovery
+
+1. Boot into recovery with `adb reboot recovery`.
+2. On the phone, open **ADB & Sideload** and swipe to start it.
+3. Send the zip from your computer:
+
+```bash
+adb sideload OrangeFox-*.zip
+```
+
+### Go back to stock
+
+```bash
+fastboot flash vendor_boot vendor_boot.img   # stock image for your firmware version
+fastboot reboot
+```
+
+## Before you flash anything else
+
+> [!CAUTION]
+> - **Never format `persist`.** It holds your device's security keys.
+> - **Never restore a backup from another phone.** `persist`, `nvram`, `nvdata`, `nvcfg` and `protect1/2` hold your IMEI and calibration. Back them up once and keep the copy safe.
+> - **Keep `/metadata` on f2fs.** Formatting it resets the encryption keys, so only do it when wiping `/data`.
+
+> [!NOTE]
+> `userdebug` and `eng` custom ROMs run with SELinux permissive while this recovery is installed. Stock firmware is not affected.
+
+## FAQ
+
+<details>
+<summary><b>Sideload or a ROM flash failed. What now?</b></summary>
+<br>
+
+If the ROM provides a `super_empty.img`, reset the `super` partition with it from the bootloader, then flash the ROM again:
+
+```bash
+fastboot wipe-super super_empty.img
+```
+
+This removes the installed system, so the phone won't boot into Android until the ROM is flashed.
+</details>
+
+<details>
+<summary><b>The phone shows "Press Power Button To Boot" and won't start</b></summary>
+<br>
+
+Boot to the bootloader, run `fastboot oem cdms fix`, then reboot.
+</details>
+
+<details>
+<summary><b>What should I keep ready in case something breaks?</b></summary>
+<br>
+
+The Nothing Flash Tool and the stock `.ntpi` firmware package for your device.
+</details>
+
+<details>
+<summary><b>Which partitions can I flash from the UI?</b></summary>
+<br>
+
+Only boot, vbmeta, dtbo and similar slot images. Bootloader and modem firmware partitions are hidden on purpose.
+</details>
+
+<details>
+<summary><b>Which branch should I use?</b></summary>
+<br>
+
+`fox_14.1`. The `fox_16.0` branch needs more testing.
+</details>
 
 ## Logs
 
-If you run into a bug or flash issue, pull the recovery logs over ADB and share them along with a short description of what happened:
+Found a bug? Pull the logs right after it happens:
 
 ```bash
-adb pull /data/recovery/log.gz
-adb pull /data/recovery/last_log.gz
+adb pull /tmp/recovery.log            # live log, works without decryption
+adb pull /data/recovery/log.gz        # saved copy
+adb pull /data/recovery/last_log.gz   # previous session
 ```
 
-- `log.gz` is the current recovery log.
-- `last_log.gz` is the log from the previous boot/session.
-- If no log file is available, describe the problem clearly, the steps that triggered it, and what ROM/firmware you were using.
+Send them to [yadavnikhil03](https://github.com/yadavnikhil03) with your ROM or firmware version and the steps that caused it.
 
-## ❓ FAQ
+<details>
+<summary><b>Device specifications</b></summary>
+<br>
 
-**Q: Sideload/ROM flash failed, what should I check?**  
-A: Use the ROM's matching `super_empty.img` from fastboot when the ROM provides one, then retry.
+| | |
+|:--|:--|
+| Model | `A001` (`galaga`) |
+| SoC | MediaTek Dimensity 7300 Pro (MT6878) |
+| CPU | 4 x 2.5 GHz Cortex-A78 + 4 x 2.0 GHz Cortex-A55 |
+| GPU | Mali-G615 MC2 |
+| RAM and storage | 8 GB, 128 or 256 GB, microSD (hybrid SIM slot) |
+| Display | 6.77 in, 1080 x 2392, 120 Hz |
+| Battery | 5000 mAh |
+| Shipped with | Android 15, Nothing OS 3.2 |
 
-**Q: What should I keep handy for unbrick/recovery?**  
-A: Keep the Nothing Flash Tool and a matching stock `.ntpi` firmware package for your device.
-
-**Q: Device shows "Press Power Button To Boot" and won't boot normally?**  
-A: Boot to bootloader and run `fastboot oem cdms fix`, then reboot.
-
-**Q: Where do I report bugs/issues?**  
-A: Contact [yadavnikhil03](https://github.com/yadavnikhil03) with [logs](#logs) and details.
+</details>
 
 ## Credits
 
 - [AshBorn](https://github.com/RipperHybrid/android_recovery_galaga) for the original device tree
 - [OrangeFox Recovery Project](https://gitlab.com/OrangeFox) and [TeamWin](https://twrp.me)
-- [Nothing Archive](https://github.com/spike0en/nothing_archive) for the stock firmware images used to verify the prebuilts
+- [Nothing Archive](https://github.com/spike0en/nothing_archive) for the stock firmware images
 - Nothing for the kernel source and firmware
 
-## 👤 Maintainer
-
-- [**yadavnikhil03**](https://github.com/yadavnikhil03)
+Maintained by [yadavnikhil03](https://github.com/yadavnikhil03).
