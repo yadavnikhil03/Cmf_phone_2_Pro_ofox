@@ -2,11 +2,11 @@
 
 <img src="assets/banner.svg" alt="OrangeFox Recovery for the CMF Phone 2 Pro" width="100%">
 
-[![Release](https://img.shields.io/github/v/release/yadavnikhil03/Cmf_phone_2_Pro_ofox?style=for-the-badge&label=release&color=ff6a1a)](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases)
-[![Downloads](https://img.shields.io/github/downloads/yadavnikhil03/Cmf_phone_2_Pro_ofox/total?style=for-the-badge&color=ff6a1a)](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases)
+[![Release](https://img.shields.io/github/v/release/RipperHybrid/android_recovery_galaga?filter=fox_14.1*&style=for-the-badge&label=release&color=ff6a1a)](https://github.com/RipperHybrid/android_recovery_galaga/releases)
+[![Downloads](https://img.shields.io/github/downloads/RipperHybrid/android_recovery_galaga/total?style=for-the-badge&color=ff6a1a)](https://github.com/RipperHybrid/android_recovery_galaga/releases)
 [![Lint](https://img.shields.io/github/actions/workflow/status/yadavnikhil03/Cmf_phone_2_Pro_ofox/lint.yml?branch=fox_14.1&style=for-the-badge&label=lint)](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/actions/workflows/lint.yml)
 
-**[Download](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases)** ·
+**[Download](https://github.com/RipperHybrid/android_recovery_galaga/releases)** ·
 **[Install](#install)** ·
 **[What works](#what-works)** ·
 **[FAQ](#faq)** ·
@@ -14,7 +14,7 @@
 
 </div>
 
-OrangeFox for the Nothing CMF Phone 2 Pro (`galaga`). This phone has no recovery partition, so recovery lives inside `vendor_boot`, next to the stock files Android needs to boot. Those stock files are kept as they are, and every build is checked against them.
+OrangeFox for the Nothing CMF Phone 2 Pro (`galaga`). This phone has no recovery partition, so recovery lives inside `vendor_boot`, next to the stock files Android needs to boot. Those stock files are kept as they are.
 
 Created by **[AshBorn](https://github.com/RipperHybrid)**, who built the device tree and did the bring-up work that makes this recovery possible. The original project is [android_recovery_galaga](https://github.com/RipperHybrid/android_recovery_galaga).
 
@@ -40,22 +40,20 @@ Based on stock firmware `B4.1-261028-1604` (Nothing OS 4.1, Android 16). ROMs tr
 
 ### First install, from fastboot
 
-1. Download the `-vendor_boot.img` and `.sha256` files from [Releases](https://github.com/yadavnikhil03/Cmf_phone_2_Pro_ofox/releases), and compare the checksum.
-2. Flash it and boot into recovery:
+1. Download the `fox_14.1` zip from [AshBorn's releases](https://github.com/RipperHybrid/android_recovery_galaga/releases) and unpack it.
+2. Flash the `recovery.img` from inside it to `vendor_boot`, then boot into recovery:
 
 ```bash
 adb reboot bootloader
-fastboot flash vendor_boot OrangeFox-*-vendor_boot.img
+fastboot flash vendor_boot recovery.img
 fastboot reboot recovery
 ```
-
-On Windows, type the full file name instead of `*`.
 
 ### Update, from recovery
 
 1. Boot into recovery with `adb reboot recovery`.
 2. On the phone, open **ADB & Sideload** and swipe to start it.
-3. Send the zip from your computer:
+3. Send the zip from your computer (on Windows, type the full file name instead of `*`):
 
 ```bash
 adb sideload OrangeFox-*.zip
